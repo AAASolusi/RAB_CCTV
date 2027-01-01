@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Business
 import androidx.compose.material.icons.rounded.Engineering
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import com.example.data.AaaSolusiGateClient
 import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.data.signOutUser
@@ -73,6 +75,7 @@ fun AccountScreen(
     onOpenCatalog: () -> Unit,
     onOpenTechnicians: () -> Unit,
     onOpenReports: () -> Unit,
+    onCheckUpdate: () -> Unit,
     onSignedOut: () -> Unit
 ) {
     val context = LocalContext.current
@@ -138,6 +141,8 @@ fun AccountScreen(
                 AccountMenuRow("Tim Teknisi & Garansi", Icons.Rounded.Engineering, onOpenTechnicians)
                 HorizontalDivider(color = BorderSoft)
                 AccountMenuRow("Laporan & Statistik Proyek", Icons.Rounded.Assessment, onOpenReports)
+                HorizontalDivider(color = BorderSoft)
+                AccountMenuRow("Cek Pembaruan & Lisensi", Icons.Rounded.Refresh, onCheckUpdate)
             }
 
             RoundedCard {
@@ -154,6 +159,7 @@ fun AccountScreen(
                 text = "Keluar Akun",
                 icon = Icons.AutoMirrored.Rounded.Logout,
                 onClick = {
+                    AaaSolusiGateClient.clearSavedSession(context)
                     signOutUser(credentialManager, scope, onSignedOut)
                 },
                 modifier = Modifier

@@ -21,14 +21,19 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -39,7 +44,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.data.AaaSolusiGateClient
 import com.example.data.CctvRepository
+import com.example.data.GateStage
 import com.example.data.UiState
 import com.example.data.attemptAutoSignIn
 import com.example.data.configureAppCheck
@@ -51,6 +58,9 @@ import com.example.presentation.screens.AiAssistantScreen
 import com.example.presentation.screens.CatalogScreen
 import com.example.presentation.screens.DashboardScreen
 import com.example.presentation.screens.FloorPlanScreen
+import com.example.presentation.screens.GateLoadingOverlay
+import com.example.presentation.screens.GateLoginScreen
+import com.example.presentation.screens.GateUpdateScreen
 import com.example.presentation.screens.NewProjectBottomSheet
 import com.example.presentation.screens.NotificationsScreen
 import com.example.presentation.screens.OnboardingAuthScreen
@@ -69,7 +79,9 @@ import com.example.ui.theme.RabCctvSmartTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -93,10 +105,16 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun RabCctvRootApp() {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
 
     var showSplash by remember { mutableStateOf(true) }
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var gateStage by remember {
+        mutableStateOf<GateStage>(GateStage.Loading("Memeriksa lisensi & update..."))
+    }
+    var lastCheckMs by remember { mutableLongStateOf(0L) }
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -107,6 +125,9 @@ private fun RabCctvRootApp() {
     }
 
     LaunchedEffect(Unit) {
+        val gateDeferred = async {
+            AaaSolusiGateClient.evaluateGateState(context, skipOptionalUpdate = false)
+        }
         attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
@@ -114,26 +135,128 @@ private fun RabCctvRootApp() {
             onUnauthenticated = {},
             scope = this
         )
-        delay(1300L)
+        delay(1200L)
+        gateStage = gateDeferred.await()
+        lastCheckMs = System.currentTimeMillis()
         showSplash = false
+    }
+
+    // Re-check remote maintenance / force update / license validity on resume
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && !showSplash && gateStage is GateStage.Unlocked) {
+                val now = System.currentTimeMillis()
+                if (now - lastCheckMs >= AaaSolusiGateClient.MIN_RESUME_CHECK_MS) {
+                    lastCheckMs = now
+                    scope.launch {
+                        val next = AaaSolusiGateClient.evaluateGateState(context, skipOptionalUpdate = true)
+                        if (next !is GateStage.Unlocked) {
+                            gateStage = next
+                        }
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Background 30s watchdog while unlocked
+    LaunchedEffect(gateStage is GateStage.Unlocked, showSplash) {
+        if (showSplash || gateStage !is GateStage.Unlocked) return@LaunchedEffect
+        while (true) {
+            delay(AaaSolusiGateClient.WATCHDOG_INTERVAL_MS)
+            val next = AaaSolusiGateClient.evaluateGateState(context, skipOptionalUpdate = true)
+            lastCheckMs = System.currentTimeMillis()
+            if (next !is GateStage.Unlocked) {
+                gateStage = next
+                break
+            }
+        }
     }
 
     when {
         showSplash -> SplashScreen()
+        gateStage is GateStage.Loading -> {
+            val loading = gateStage as GateStage.Loading
+            GateLoadingOverlay(message = loading.message, config = loading.config)
+        }
+        gateStage is GateStage.Update -> {
+            val upd = gateStage as GateStage.Update
+            GateUpdateScreen(
+                config = upd.config,
+                update = upd.update,
+                currentVersionCode = upd.currentVersionCode,
+                isForce = upd.isForce,
+                onSkipOptional = {
+                    scope.launch {
+                        gateStage = GateStage.Loading("Memeriksa sesi lisensi...", upd.config)
+                        gateStage = AaaSolusiGateClient.checkSessionOnly(context, upd.config, upd.update)
+                        lastCheckMs = System.currentTimeMillis()
+                    }
+                }
+            )
+        }
+        gateStage is GateStage.Login -> {
+            val login = gateStage as GateStage.Login
+            GateLoginScreen(
+                config = login.config,
+                initialError = login.errorMessage,
+                isMaintenance = login.isMaintenance,
+                isGoogleSignedIn = currentUser != null,
+                onGateUnlocked = {
+                    lastCheckMs = System.currentTimeMillis()
+                    gateStage = GateStage.Unlocked(login.config, login.update)
+                },
+                onGoogleAuthSuccess = {
+                    currentUser = Firebase.auth.currentUser
+                },
+                onCheckUpdate = {
+                    scope.launch {
+                        gateStage = GateStage.Loading("Memeriksa pembaruan...", login.config)
+                        gateStage = AaaSolusiGateClient.evaluateGateState(context, skipOptionalUpdate = false)
+                        lastCheckMs = System.currentTimeMillis()
+                    }
+                }
+            )
+        }
         currentUser == null -> OnboardingAuthScreen(
             onAuthSuccess = { currentUser = Firebase.auth.currentUser }
         )
         else -> {
             val uid = currentUser!!.uid
             key(uid) {
-                AuthenticatedAppShell(currentUserId = uid)
+                AuthenticatedAppShell(
+                    currentUserId = uid,
+                    onSignedOut = {
+                        val lastCfg = AaaSolusiGateClient.getLastConfig()
+                        gateStage = GateStage.Login(
+                            config = lastCfg,
+                            update = com.example.data.GateUpdateInfo(),
+                            errorMessage = null,
+                            isMaintenance = false
+                        )
+                    },
+                    onCheckUpdate = {
+                        scope.launch {
+                            val currentCfg = AaaSolusiGateClient.getLastConfig()
+                            gateStage = GateStage.Loading("Memeriksa pembaruan...", currentCfg)
+                            gateStage = AaaSolusiGateClient.evaluateGateState(context, skipOptionalUpdate = false)
+                            lastCheckMs = System.currentTimeMillis()
+                        }
+                    }
+                )
             }
         }
     }
 }
 
 @Composable
-private fun AuthenticatedAppShell(currentUserId: String) {
+private fun AuthenticatedAppShell(
+    currentUserId: String,
+    onSignedOut: () -> Unit,
+    onCheckUpdate: () -> Unit
+) {
     val context = LocalContext.current
     val mainViewModel: MainViewModel = viewModel(
         key = "main_$currentUserId",
@@ -251,7 +374,8 @@ private fun AuthenticatedAppShell(currentUserId: String) {
                         onOpenCatalog = { navController.navigate(AppRoutes.CATALOG) },
                         onOpenTechnicians = { navController.navigate(AppRoutes.TECHNICIANS) },
                         onOpenReports = { navController.navigate(AppRoutes.REPORTS) },
-                        onSignedOut = { /* AuthStateListener resets root screen cleanly */ }
+                        onCheckUpdate = onCheckUpdate,
+                        onSignedOut = onSignedOut
                     )
                 }
 
