@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_name">RAB CCTV Smart</string>
+    <string name="tagline">Smart CCTV Estimation &amp; Installation</string>
+    <string name="loading_app">Memuat aplikasi...</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_projects">Proyek</string>
+    <string name="nav_calculate">Hitung</string>
+    <string name="nav_rab">RAB</string>
+    <string name="nav_account">Akun</string>
+    <string name="sign_in_google">Masuk dengan Google</string>
+    <string name="sign_in_subtitle">Simpan proyek, denah kamera AI, dan dokumen RAB Anda secara aman di cloud.</string>
+    <string name="greeting_technician">Halo, Teknisi</string>
+    <string name="greeting_subtitle">Mari wujudkan proyek terbaik</string>
+    <string name="cta_new_project">Proyek Baru</string>
+    <string name="hero_promo_title">Keamanan lebih baik dengan CCTV Smart</string>
+    <string name="main_menu">Menu Utama</string>
+    <string name="see_all">Lihat Semua</string>
+    <string name="export_pdf">Export PDF</string>
+    <string name="share">Bagikan</string>
+    <string name="save_floor_plan">Simpan Denah</string>
+    <string name="ai_assistant_title">AI Assistant</string>
+    <string name="ai_assistant_subtitle">Rekomendasi terbaik untuk proyek Anda</string>
+    <string name="logout">Keluar Akun</string>
+    <string name="cancel">Batal</string>
+    <string name="save">Simpan</string>
+    <string name="delete">Hapus</string>
+    <string name="retry">Coba Lagi</string>
+</resources>

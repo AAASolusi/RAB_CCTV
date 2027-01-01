@@ -1,0 +1,214 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             isOptionalString(data, 'companyName', 100) &&
+             isOptionalString(data, 'phone', 30) &&
+             isOptionalString(data, 'email', 120) &&
+             isOptionalString(data, 'address', 240) &&
+             (!('defaultMarginPercent' in data) || (data.defaultMarginPercent is int && data.defaultMarginPercent >= 0 && data.defaultMarginPercent <= 100)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProject(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 100 &&
+             isOptionalString(data, 'clientPhone', 30) &&
+             data.location is string && data.location.size() >= 1 && data.location.size() <= 200 &&
+             data.buildingType in ['Rumah', 'Ruko', 'Kantor', 'Gudang', 'Toko', 'Pabrik'] &&
+             data.status in ['DRAFT', 'SURVEY', 'QUOTATION', 'ACTIVE', 'COMPLETED'] &&
+             data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 40 &&
+             data.cameraCount is int && data.cameraCount >= 1 && data.cameraCount <= 256 &&
+             data.cableMeters is int && data.cableMeters >= 0 && data.cableMeters <= 20000 &&
+             data.hddTerabytes is int && data.hddTerabytes >= 0 && data.hddTerabytes <= 100 &&
+             data.dvrChannel is int && data.dvrChannel >= 4 && data.dvrChannel <= 256 &&
+             data.powerSupplyAmpere is int && data.powerSupplyAmpere >= 0 && data.powerSupplyAmpere <= 500 &&
+             data.equipmentCost is int && data.equipmentCost >= 0 && data.equipmentCost <= 5000000000 &&
+             data.materialCost is int && data.materialCost >= 0 && data.materialCost <= 5000000000 &&
+             data.serviceCost is int && data.serviceCost >= 0 && data.serviceCost <= 5000000000 &&
+             data.totalCost is int && data.totalCost >= 0 && data.totalCost <= 15000000000 &&
+             data.coveragePercent is int && data.coveragePercent >= 0 && data.coveragePercent <= 100 &&
+             isOptionalString(data, 'notes', 1000) &&
+             (!('cameraMarkers' in data) || (data.cameraMarkers is list && data.cameraMarkers.size() <= 64 && (data.cameraMarkers.size() == 0 || data.cameraMarkers[0] is string))) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCatalogItem(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 40 &&
+             data.category in ['Kamera', 'DVR / NVR', 'Kabel', 'Storage', 'Power Supply', 'Aksesoris', 'Jasa'] &&
+             isOptionalString(data, 'spec', 160) &&
+             data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 24 &&
+             data.unitPrice is int && data.unitPrice >= 0 && data.unitPrice <= 500000000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTechnician(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.role is string && data.role.size() >= 1 && data.role.size() <= 60 &&
+             isOptionalString(data, 'phone', 30) &&
+             isOptionalString(data, 'activeProjectTitle', 120) &&
+             data.warrantyMonths is int && data.warrantyMonths >= 0 && data.warrantyMonths <= 60 &&
+             data.status in ['TERSEDIA', 'BERTUGAS', 'GARANSI'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotification(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 300 &&
+             data.category in ['PROYEK', 'RAB', 'GARANSI', 'AI'] &&
+             data.unread is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // 1. User Profile (PII isolated per owner)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'companyName', 'phone', 'email', 'address', 'defaultMarginPercent', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'companyName', 'phone', 'email', 'address', 'defaultMarginPercent', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // 2. Projects & RABs
+      match /projects/{projectId} {
+        allow get: if isOwner(userId) && isValidId(projectId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(projectId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'clientName', 'location', 'buildingType', 'status', 'brand', 'cameraCount', 'cableMeters', 'hddTerabytes', 'dvrChannel', 'powerSupplyAmpere', 'equipmentCost', 'materialCost', 'serviceCost', 'totalCost', 'coveragePercent', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'clientName', 'clientPhone', 'location', 'buildingType', 'status', 'brand', 'cameraCount', 'cableMeters', 'hddTerabytes', 'dvrChannel', 'powerSupplyAmpere', 'equipmentCost', 'materialCost', 'serviceCost', 'totalCost', 'coveragePercent', 'notes', 'cameraMarkers', 'createdAt', 'updatedAt']) &&
+                         isValidProject(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(projectId) &&
+                         isValidProject(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'clientName', 'clientPhone', 'location', 'buildingType', 'status', 'brand', 'cameraCount', 'cableMeters', 'hddTerabytes', 'dvrChannel', 'powerSupplyAmpere', 'equipmentCost', 'materialCost', 'serviceCost', 'totalCost', 'coveragePercent', 'notes', 'cameraMarkers', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(projectId);
+      }
+
+      // 3. Custom Material & Device Catalog Items
+      match /catalog_items/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(itemId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'brand', 'category', 'unit', 'unitPrice', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'brand', 'category', 'spec', 'unit', 'unitPrice', 'createdAt', 'updatedAt']) &&
+                         isValidCatalogItem(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(itemId) &&
+                         isValidCatalogItem(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'brand', 'category', 'spec', 'unit', 'unitPrice', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      // 4. Technicians & Warranty Records
+      match /technicians/{techId} {
+        allow get: if isOwner(userId) && isValidId(techId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(techId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'role', 'warrantyMonths', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'role', 'phone', 'activeProjectTitle', 'warrantyMonths', 'status', 'createdAt', 'updatedAt']) &&
+                         isValidTechnician(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(techId) &&
+                         isValidTechnician(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'phone', 'activeProjectTitle', 'warrantyMonths', 'status', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(techId);
+      }
+
+      // 5. Notifications
+      match /notifications/{notifId} {
+        allow get: if isOwner(userId) && isValidId(notifId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(notifId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'message', 'category', 'unread', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'message', 'category', 'unread', 'createdAt', 'updatedAt']) &&
+                         isValidNotification(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(notifId) &&
+                         isValidNotification(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['unread', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(notifId);
+      }
+    }
+  }
+}

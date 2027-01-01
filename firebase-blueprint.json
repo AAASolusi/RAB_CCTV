@@ -1,0 +1,122 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Technician profile and quotation company settings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID owner" },
+        "displayName": { "type": "string", "description": "Technician display name" },
+        "companyName": { "type": "string", "description": "Company or vendor name" },
+        "phone": { "type": "string", "description": "Contact phone number" },
+        "email": { "type": "string", "description": "Contact email address" },
+        "address": { "type": "string", "description": "Company address" },
+        "defaultMarginPercent": { "type": "integer", "description": "Default quotation profit margin percent" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp" }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "CctvProject": {
+      "title": "CctvProject",
+      "description": "CCTV installation project, customer info, floor plan camera layout, and RAB cost breakdown.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "title": { "type": "string", "description": "Project title" },
+        "clientName": { "type": "string", "description": "Customer name" },
+        "clientPhone": { "type": "string", "description": "Customer phone number" },
+        "location": { "type": "string", "description": "Installation site address" },
+        "buildingType": { "type": "string", "enum": ["Rumah", "Ruko", "Kantor", "Gudang", "Toko", "Pabrik"] },
+        "status": { "type": "string", "enum": ["DRAFT", "SURVEY", "QUOTATION", "ACTIVE", "COMPLETED"] },
+        "brand": { "type": "string", "description": "Primary CCTV brand" },
+        "cameraCount": { "type": "integer", "description": "Total camera count" },
+        "cableMeters": { "type": "integer", "description": "Total cable length in meters" },
+        "hddTerabytes": { "type": "integer", "description": "Storage capacity in TB" },
+        "dvrChannel": { "type": "integer", "description": "Recommended DVR/NVR channels" },
+        "powerSupplyAmpere": { "type": "integer", "description": "Power supply rating in Ampere" },
+        "equipmentCost": { "type": "integer", "description": "Total device cost in IDR" },
+        "materialCost": { "type": "integer", "description": "Total cable and accessory cost in IDR" },
+        "serviceCost": { "type": "integer", "description": "Total installation labor cost in IDR" },
+        "totalCost": { "type": "integer", "description": "Grand total RAB cost in IDR" },
+        "coveragePercent": { "type": "integer", "description": "Floor plan area coverage percentage" },
+        "notes": { "type": "string", "description": "Project notes and specifications" },
+        "cameraMarkers": { "type": "array", "description": "Bounded serialized camera positions on floor plan" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp" }
+      },
+      "required": ["userId", "title", "clientName", "location", "buildingType", "status", "brand", "cameraCount", "cableMeters", "hddTerabytes", "dvrChannel", "powerSupplyAmpere", "equipmentCost", "materialCost", "serviceCost", "totalCost", "coveragePercent", "createdAt", "updatedAt"]
+    },
+    "CatalogItem": {
+      "title": "CatalogItem",
+      "description": "Custom material or device catalog item saved by the technician.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "name": { "type": "string", "description": "Item name" },
+        "brand": { "type": "string", "description": "Brand name" },
+        "category": { "type": "string", "enum": ["Kamera", "DVR / NVR", "Kabel", "Storage", "Power Supply", "Aksesoris", "Jasa"] },
+        "spec": { "type": "string", "description": "Short technical specification" },
+        "unit": { "type": "string", "description": "Unit label (Unit, Meter, Roll, Paket)" },
+        "unitPrice": { "type": "integer", "description": "Price per unit in IDR" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "brand", "category", "unit", "unitPrice", "createdAt", "updatedAt"]
+    },
+    "TechnicianRecord": {
+      "title": "TechnicianRecord",
+      "description": "Assigned technician and warranty tracking record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string" },
+        "phone": { "type": "string" },
+        "activeProjectTitle": { "type": "string" },
+        "warrantyMonths": { "type": "integer" },
+        "status": { "type": "string", "enum": ["TERSEDIA", "BERTUGAS", "GARANSI"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "role", "warrantyMonths", "status", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "User project and warranty notification item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "category": { "type": "string", "enum": ["PROYEK", "RAB", "GARANSI", "AI"] },
+        "unread": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "message", "category", "unread", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user technician profile and company settings."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/CctvProject" },
+      "description": "Per-user CCTV projects, floor plans, and RAB estimations."
+    },
+    "/users/{userId}/catalog_items/{itemId}": {
+      "schema": { "$ref": "#/entities/CatalogItem" },
+      "description": "Per-user custom CCTV material and price catalog entries."
+    },
+    "/users/{userId}/technicians/{techId}": {
+      "schema": { "$ref": "#/entities/TechnicianRecord" },
+      "description": "Per-user technicians and warranty records."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "Per-user project, RAB, and warranty notifications."
+    }
+  }
+}

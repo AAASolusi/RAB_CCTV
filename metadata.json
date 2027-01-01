@@ -1,0 +1,6 @@
+{
+  "name": "RAB CCTV Smart",
+  "description": "Aplikasi estimasi RAB, denah kamera AI, kalkulator teknis, katalog multi-brand, dan manajemen proyek instalasi CCTV dengan navigasi Floating Capsule.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
